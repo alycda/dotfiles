@@ -71,7 +71,7 @@ would otherwise be skipped." Homebrew's position is that an app declaring
 keep its hands off.
 
 Checked against `formulae.brew.sh/api/cask/<token>.json`, that covers 17 of
-ditto's 22 casks and 18 of shesfast's 22 — including arc, brave-browser,
+ditto's 22 casks and 18 of shesfast's 22 — including crest or dia (formerly arc), brave-browser,
 claude, chatgpt, notion, obsidian, orbstack, visual-studio-code,
 android-studio, parallels, tailscale-app, dropbox, google-drive, the proton
 apps, warp and zoom.

@@ -12,7 +12,7 @@ _:
       upgrade = true;
     };
 
-    # Casks that carry `auto_updates true` (most GUI apps: arc, brave-browser,
+    # Casks that carry `auto_updates true` (most GUI apps: brave-browser,
     # claude, notion, obsidian, orbstack, visual-studio-code, ...) are skipped
     # by `brew upgrade` - and therefore by the `brew bundle` above - on the
     # assumption that the app updates itself. When the app *can't* (a bundle
@@ -72,7 +72,6 @@ _:
     # Casks (GUI applications)
     casks = [
       "android-studio"  # Ditto
-      "arc"
       "brave-browser"
       # "claude"
       "clocker"

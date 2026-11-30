@@ -13,7 +13,7 @@ _:
       upgrade = true;
     };
 
-    # Casks that carry `auto_updates true` (most GUI apps: arc, brave-browser,
+    # Casks that carry `auto_updates true` (most GUI apps: brave-browser,
     # claude, dropbox, obsidian, orbstack, proton-*, zoom, ...) are skipped
     # by `brew upgrade` - and therefore by the `brew bundle` above - on the
     # assumption that the app updates itself. When the app *can't* (a bundle
@@ -72,7 +72,6 @@ _:
     # deliberate swaps. Prune later, one decision at a time, not during the
     # initial conversion.
     casks = [
-      "arc"
       "brave-browser"
       "claude"
       "clocker"
