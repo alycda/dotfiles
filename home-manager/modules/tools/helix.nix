@@ -43,7 +43,14 @@ in
     # https://writewithharper.com/ - no desktop app, just the LSP for helix.
     harper
   ] ++ lib.optionals pkgs.stdenv.isDarwin [
-    swift-format          # Swift formatter (sourcekit-lsp from Xcode)
+    # Swift formatter (sourcekit-lsp from Xcode). Tests off: its test suite
+    # loads swift-testing's macro plugin, which Hydra builds for macOS 26 and
+    # which dlopen-fails on macOS 15 (`_$ss18EnumeratedSequenceVyxGSlsSlRzrlMc`
+    # missing from /usr/lib/swift/libswiftCore.dylib). The tool itself builds
+    # and runs fine on 15. Whenever cache.nixos.org lacks swift-format, the
+    # build happens locally and hits this. Drop the override once these
+    # machines are on macOS 26.
+    (swift-format.overrideAttrs { doCheck = false; })
   ];
 
   # The TOML files in tools/helix are the config, read as they are. The
