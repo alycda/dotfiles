@@ -39,6 +39,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # report-uncached-builds.sh evaluates the base commit too
+          fetch-depth: 0
 
       - uses: DeterminateSystems/nix-installer-action@main
 
@@ -51,6 +54,27 @@ jobs:
       # switches to.
       - name: Evaluate darwin and home configurations
         run: ./.github/scripts/eval-configurations.sh
+
+      # Evaluation passing does not mean a switch will: a package with no
+      # binary on cache.nixos.org compiles on the machine, where it can fail
+      # (teleport after #221, swift-format on macOS 15 in #224). This lists
+      # those packages per config and warns on the ones the base did not
+      # already have to compile. It never fails the job.
+      # Base: the PR's base; main for anything else that is not main (the
+      # flake-update branch, including its workflow_dispatch runs); the
+      # previous commit for a push to main.
+      - name: Report builds with no cached binary
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE" ]; then
+            base="$PR_BASE"
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            base="origin/main"
+          else
+            base="HEAD^"
+          fi
+          ./.github/scripts/report-uncached-builds.sh "$base"
 
       - name: Show flake outputs
         run: nix flake show
