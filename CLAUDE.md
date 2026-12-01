@@ -843,6 +843,35 @@ on the branch anyway and writes a compare link into the job summary before
 failing. Full write-up:
 `docs/solutions/ci-errors/github-actions-not-permitted-to-create-pull-requests.md`
 
+### Uncached builds (informational, non-blocking)
+
+**A green check job does not mean the switch will build.** Evaluation proves
+the configs are well-formed. It cannot prove that every package in them has a
+binary, and a package with none compiles on the machine at switch time,
+where it can fail for reasons no Linux runner sees. #221 moved teleport to a
+nixpkgs rev where Hydra had no binary, and ditto's local build died on Go's
+cgo LTO check. #224 bumped swift-format to 6.4.2, also unbuilt by Hydra, and
+shesfast's local build died in `checkPhase`. Its tests load swift-testing's
+macro plugin, which is built for macOS 26 and fails to load on macOS 15. Both
+PRs were green.
+
+`.github/scripts/report-uncached-builds.sh` closes the cheap half of that gap.
+`nix build --dry-run` needs no builder for the target system, so a Linux
+runner can ask the cache which aarch64-darwin outputs exist. The step lists,
+per config, the derivations that would compile locally, leaving out
+fixed-output fetches and trivial `buildCommand` builders. It raises a warning
+only for packages (by `pname`) that the base commit did not already have to
+compile. Comparing by pname matters: VS Code marketplace extensions and
+claude-code are uncached at every version, so a name-level diff flagged a
+dozen of them on every bump. Replayed against history, the step flags exactly
+teleport on #221 and exactly swift-format on #224.
+
+It reports and never fails. On a flake-update PR, a warning means "this
+bump will compile X on your laptop". That is no proof of a failure, but it is
+the thing to check before merging. The expensive half, actually building on
+a `macos-15` runner, is not done: it costs macOS minutes for every uncached
+build, and it only covers the one OS version the runner has.
+
 ### Entity diff (informational, non-blocking)
 
 `.github/workflows/entity-diff.yml` runs [Sem](https://github.com/Ataraxy-Labs/sem)'s
