@@ -100,6 +100,7 @@ _:
       "proton-mail"
       "proton-pass"
       "rustdesk"
+      "steam"
       "tailscale-app"
       "visual-studio-code"
       # Kept on this machine even though ditto dropped it for cmux; remove
