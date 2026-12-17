@@ -215,10 +215,12 @@ caller. This skill does not carry it.
 - **ste100** owns the prose in `# Safety` sections and error strings, in
   strict mode. This skill says what the section must state. ste100 says
   how to state it so it has one reading.
-- **TigerStyle** (`~/.agents/rubrics/tiger-style.md`) adds what these ten
-  rules leave out: where assertions go (paired, negative space, compile
-  time), limits on queues and buffers, and design-level goals. Read it
-  when the question is architecture rather than a function.
+- **TigerStyle** (`~/.agents/rubrics/tiger-style.md`). Read rules 9-25
+  when writing a shim: code-critic judges FFI code against them alongside
+  these ten. They add where assertions go, limits on queues and buffers,
+  check-to-use gaps, buffer bleeds, and how a caught panic differs from a
+  bad argument (rule 10). Rules 1-8 are design goals; read those when the
+  question is architecture rather than a function.
 
 ## Process
 

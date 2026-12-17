@@ -11,13 +11,18 @@ distilled here with its Rust mapping already marked).
 
 Route by what you are given:
 
-- systems, FFI, or unsafe code → Power of Ten, plus TigerStyle 8-21
-  (limits on everything, operating vs. programmer errors, assertion
-  placement, index/count/size)
-- architecture or design docs → TigerStyle 1-7: safety, then
+- systems, FFI, unsafe, or async code → Power of Ten, plus TigerStyle
+  9-25 (limits on everything, operating vs. programmer errors, assertion
+  placement, check-to-use gaps, suspension, buffer bleeds,
+  index/count/size). Where the two meet at an `extern "C"` boundary,
+  TigerStyle 10 says which one decides what
+- architecture or design docs → TigerStyle 1-8: safety, then
   performance, then developer experience, in that order. If the doc has
   no back-of-the-envelope sketch of network, disk, memory, and CPU, say
   so first
+- anything that adds a dependency (a design that introduces one, a
+  `Cargo.toml` or `package.json` diff) → TigerStyle 4, alongside the
+  routes above
 - tests → Test Desiderata: name which of the twelve properties a test
   serves and which it trades away, and whether the tradeoff looks
   deliberate
