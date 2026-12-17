@@ -67,9 +67,11 @@ Each entry names the rule, the Rust form, and the check that proves it.
    **A caught panic poisons the handle.** The guard's status code says the
    call failed. It does not stop the next call from running on the state
    the panic left half-updated. `catch_unwind` needs `AssertUnwindSafe`
-   around almost any closure that touches a handle, and that wrapper is a
-   promise that nobody observes broken invariants after an unwind.
-   Poisoning keeps the promise, the way `std::sync::Mutex` does.
+   whenever the compiler cannot prove the closure unwind-safe: the generic
+   `f` in the helper below, or any handle with `Cell` or `RefCell` state.
+   That wrapper is a promise that nobody observes broken invariants after
+   an unwind. Poisoning keeps the promise, the way `std::sync::Mutex`
+   does, which is why a `Mutex` is unwind-safe without the wrapper.
 
    - The handle carries a poison flag, an `AtomicBool` because handles
      cross threads. The shared guard helper checks it before running the
@@ -77,17 +79,24 @@ Each entry names the rule, the Rust form, and the check that proves it.
      status, `ERR_POISONED`, distinct from every operating-error code
      (TigerStyle 10): a bad argument can be retried, a poisoned handle
      cannot.
-   - Every entry point that takes the handle goes through that helper, so
-     no function can forget the check.
-   - `_free` accepts a poisoned handle, because freeing is the caller's one
-     remaining move. It still runs inside a guard, since `Drop` on broken
-     state can panic too. If it does, accept what leaks; there is no
-     second attempt.
+   - Every entry point that takes the handle, except `_free`, goes through
+     that helper, so no function can forget the check.
+   - `_free` must not go through the helper: the helper refuses a
+     poisoned handle, so a `_free` routed through it would leak every
+     handle that ever panicked. `_free` accepts a poisoned handle, because
+     freeing is the caller's one remaining move, and runs its own
+     `catch_unwind` with no poison check, since `Drop` on broken state can
+     panic too. If it does, accept what leaks; there is no second attempt.
    - The flag stops new calls, not a call already past the check on
-     another thread. That call meets the state's own lock: a
-     `std::sync::Mutex` poisons itself when a panic crosses it, and the
-     shim maps `PoisonError` to `ERR_POISONED`. Never call
-     `PoisonError::into_inner` in the shim.
+     another thread. That call is protected only if it meets a poisoned
+     lock: a `std::sync::Mutex` poisons itself when a thread panics while
+     holding it, and the shim maps `PoisonError` to `ERR_POISONED`. Never
+     call `PoisonError::into_inner` in the shim. This covers the case only
+     when every invariant lives behind that one `Mutex` and is changed
+     only while it is held. State split across several locks or atomics,
+     or changed outside the lock, gives a concurrent call no such
+     signal; say so in the `# Safety` section, or require that the
+     handle is not shared across threads.
    - An entry point that takes no handle, such as a pure function over
      caller buffers, has nothing to poison. The status alone is enough.
 
@@ -107,6 +116,21 @@ Each entry names the rule, the Rust form, and the check that proves it.
            ERR_POISONED
        }
    }
+
+   /// # Safety
+   /// `h` is null or a live handle from `thing_new`, not used afterwards.
+   pub unsafe extern "C" fn thing_free(h: *mut Handle) {
+       if h.is_null() {
+           return;
+       }
+       // Not through `with_handle`: a poisoned handle must still be freed.
+       // SAFETY: the caller's contract above; ownership returns here.
+       let owned = unsafe { Box::from_raw(h) };
+       if panic::catch_unwind(AssertUnwindSafe(move || drop(owned))).is_err() {
+           // `Drop` panicked on broken state. Whatever it had not released
+           // leaks; there is no second attempt and no status to return.
+       }
+   }
    ```
 
    `clippy::missing_panics_doc`, in rule 10's pedantic set, cannot see
@@ -115,9 +139,11 @@ Each entry names the rule, the Rust form, and the check that proves it.
    "Never unwinds. A panic inside poisons the handle and returns
    `ERR_POISONED`." Do not allow the lint; the section is the
    documentation the caller needs.
-   Check: the guard helper is the only code that sets the flag. One test
-   drives the helper with a closure that panics, then asserts that the
-   next call returns `ERR_POISONED` and that `_free` still returns.
+   Check: the guard helper is the only code that sets the flag, and
+   `_free` does not call it. One test drives the helper with a closure
+   that panics, asserts that the next call returns `ERR_POISONED`, then
+   frees the poisoned handle with `_free`. Run it under Miri (rule 10) so
+   a `_free` that skips a poisoned handle shows up as a leak.
 
 2. **Every loop has a fixed upper bound.** Iterate over a slice or a
    `take(n)`. A `loop {}` carries a counted retry bound, not a condition.
@@ -246,9 +272,16 @@ Each entry names the rule, the Rust form, and the check that proves it.
     Lint behavior in rules 7 and 10, the FFI-safety of
     `Option<extern "C" fn>`, and the abort in rule 1 were checked against
     rustc 1.94.1 and clippy 0.1.94 on 2026-09-22. The poisoning sketch in
-    rule 1, its two tests (a panic poisons the handle; a call already past
-    the flag meets the `Mutex` poison), and the `missing_panics_doc`
-    behavior were checked against rustc and clippy 1.99.1 on 2026-12-17.
+    rule 1 (`with_handle` and `thing_free`, clean under `clippy::pedantic`)
+    and the `missing_panics_doc` behavior were checked against rustc and
+    clippy 1.99.1 on 2026-12-17, in a scratch crate that is not in this
+    repo. Its tests showed that a panic poisons the handle, that the next
+    call and a `PoisonError` both return `ERR_POISONED`, and that
+    `thing_free` accepts a poisoned handle. They did not race two
+    threads, did not run under Miri, and did not test a `Drop` that
+    panics inside `_free`. That `Mutex` and `AtomicBool` fields need no
+    `AssertUnwindSafe`, and a `RefCell` field does, was checked the same
+    day.
 
 ## The other side of the boundary
 
