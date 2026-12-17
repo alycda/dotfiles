@@ -72,7 +72,8 @@ those. Text after **Rust:** is this repo's mapping, not TigerStyle's.
     still decides the mechanism (convert it, never unwind into foreign
     frames); this rule adds that its status code is distinct from every
     operating-error code, and that the handle it came from is not used
-    again, because its invariants no longer hold.
+    again, because its invariants no longer hold. The power-of-ten skill's
+    rule 1 says how (handle poisoning).
 11. **Handle every error.** The original cites Yuan et al. (OSDI '14): 92%
     of the catastrophic failures studied came from mishandling a non-fatal
     error the software had explicitly signaled. **Rust:** `let _ =`,

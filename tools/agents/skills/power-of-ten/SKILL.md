@@ -64,6 +64,61 @@ Each entry names the rule, the Rust form, and the check that proves it.
    each entry point to the guard it reaches, directly or through the
    helper it calls.
 
+   **A caught panic poisons the handle.** The guard's status code says the
+   call failed. It does not stop the next call from running on the state
+   the panic left half-updated. `catch_unwind` needs `AssertUnwindSafe`
+   around almost any closure that touches a handle, and that wrapper is a
+   promise that nobody observes broken invariants after an unwind.
+   Poisoning keeps the promise, the way `std::sync::Mutex` does.
+
+   - The handle carries a poison flag, an `AtomicBool` because handles
+     cross threads. The shared guard helper checks it before running the
+     body and sets it when it catches a panic. Both paths return one
+     status, `ERR_POISONED`, distinct from every operating-error code
+     (TigerStyle 10): a bad argument can be retried, a poisoned handle
+     cannot.
+   - Every entry point that takes the handle goes through that helper, so
+     no function can forget the check.
+   - `_free` accepts a poisoned handle, because freeing is the caller's one
+     remaining move. It still runs inside a guard, since `Drop` on broken
+     state can panic too. If it does, accept what leaks; there is no
+     second attempt.
+   - The flag stops new calls, not a call already past the check on
+     another thread. That call meets the state's own lock: a
+     `std::sync::Mutex` poisons itself when a panic crosses it, and the
+     shim maps `PoisonError` to `ERR_POISONED`. Never call
+     `PoisonError::into_inner` in the shim.
+   - An entry point that takes no handle, such as a pure function over
+     caller buffers, has nothing to poison. The status alone is enough.
+
+   ```rust
+   /// # Safety
+   /// `h` is null or a live handle from `thing_new`.
+   unsafe fn with_handle(h: *const Handle, f: impl FnOnce(&Handle) -> c_int) -> c_int {
+       // SAFETY: the caller's contract above; null is rule 5's check.
+       let Some(h) = (unsafe { h.as_ref() }) else { return ERR_NULL };
+       if h.poisoned.load(Ordering::Acquire) {
+           return ERR_POISONED;
+       }
+       if let Ok(code) = panic::catch_unwind(AssertUnwindSafe(|| f(h))) {
+           code
+       } else {
+           h.poisoned.store(true, Ordering::Release);
+           ERR_POISONED
+       }
+   }
+   ```
+
+   `clippy::missing_panics_doc`, in rule 10's pedantic set, cannot see
+   through `catch_unwind`, so it flags every entry point whose closure can
+   panic. Answer it with a `# Panics` section that says what happens:
+   "Never unwinds. A panic inside poisons the handle and returns
+   `ERR_POISONED`." Do not allow the lint; the section is the
+   documentation the caller needs.
+   Check: the guard helper is the only code that sets the flag. One test
+   drives the helper with a closure that panics, then asserts that the
+   next call returns `ERR_POISONED` and that `_free` still returns.
+
 2. **Every loop has a fixed upper bound.** Iterate over a slice or a
    `take(n)`. A `loop {}` carries a counted retry bound, not a condition.
    Never scan foreign memory for a sentinel: a C string from the caller
@@ -190,13 +245,18 @@ Each entry names the rule, the Rust form, and the check that proves it.
 
     Lint behavior in rules 7 and 10, the FFI-safety of
     `Option<extern "C" fn>`, and the abort in rule 1 were checked against
-    rustc 1.94.1 and clippy 0.1.94 on 2026-09-22.
+    rustc 1.94.1 and clippy 0.1.94 on 2026-09-22. The poisoning sketch in
+    rule 1, its two tests (a panic poisons the handle; a call already past
+    the flag meets the `Mutex` poison), and the `missing_panics_doc`
+    behavior were checked against rustc and clippy 1.99.1 on 2026-12-17.
 
 ## The other side of the boundary
 
 The rules bind the foreign side too, and the shim cannot enforce them
 there. When writing the Dart, JS, Swift, or C caller:
 
+- Rule 1: `ERR_POISONED` is terminal for that handle. Free it and create
+  a new one; never retry on it.
 - Rule 3: the caller frees what the shim says it owns, with the `_free`
   the shim provides, and nothing else. A finalizer is a backstop for a
   leak, never the primary release path.
