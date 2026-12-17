@@ -215,9 +215,10 @@ caller. This skill does not carry it.
 - **ste100** owns the prose in `# Safety` sections and error strings, in
   strict mode. This skill says what the section must state. ste100 says
   how to state it so it has one reading.
-- **TigerStyle** (`~/.agents/rubrics/tiger-style.md`) covers design goals
-  and assertion style beyond these ten rules. Read it when the question is
-  architecture rather than a function.
+- **TigerStyle** (`~/.agents/rubrics/tiger-style.md`) adds what these ten
+  rules leave out: where assertions go (paired, negative space, compile
+  time), limits on queues and buffers, and design-level goals. Read it
+  when the question is architecture rather than a function.
 
 ## Process
 
